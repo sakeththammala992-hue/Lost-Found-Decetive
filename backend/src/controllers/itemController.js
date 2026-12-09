@@ -1,4 +1,5 @@
 import path from 'path';
+import fs from 'fs/promises';
 import { Item } from '../models/Item.js';
 import { analyzeItemImage, generateEmbedding } from '../services/aiService.js';
 import { buildItemEmbeddingText } from '../services/similarityService.js';
@@ -52,13 +53,18 @@ export async function createItem(req, res, next) {
     };
 
     if (req.file) {
-      imageUrl = `/uploads/${path.basename(req.file.path)}`;
       imageMimeType = req.file.mimetype;
       aiAnalysis = await analyzeItemImage(req.file.path, req.file.mimetype, {
         title,
         category,
         type,
       });
+      if (process.env.VERCEL) {
+        const buf = await fs.readFile(req.file.path);
+        imageUrl = `data:${req.file.mimetype};base64,${buf.toString('base64')}`;
+      } else {
+        imageUrl = `/uploads/${path.basename(req.file.path)}`;
+      }
     }
 
     const parsedLat = lat !== undefined && lat !== '' ? Number(lat) : null;

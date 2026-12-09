@@ -1,8 +1,11 @@
+
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import mongoose from 'mongoose';
 import { env, getAiConfigStatus } from './config/env.js';
+import { connectDB } from './config/db.js';
 import { UPLOADS_DIR } from './middleware/upload.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 import authRoutes from './routes/authRoutes.js';
@@ -27,7 +30,10 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: env.clientUrl === '*' ? true : env.clientUrl.split(',').map((s) => s.trim()),
+      origin:
+        env.clientUrl === '*'
+          ? true
+          : env.clientUrl.split(',').map((s) => s.trim()),
       credentials: true,
     })
   );
@@ -45,7 +51,6 @@ export function createApp() {
     })
   );
 
-  // Serve uploaded item photographs
   app.use('/uploads', express.static(UPLOADS_DIR));
 
   app.get('/api/health', (_req, res) => {
@@ -57,22 +62,40 @@ export function createApp() {
     });
   });
 
-  // Live aggregate metrics for Landing Page & User Dashboard
+  // Ensure MongoDB connection is ready in serverless environments (Vercel)
+  if (process.env.VERCEL) {
+    app.use('/api', async (_req, _res, next) => {
+      try {
+        if (mongoose.connection.readyState !== 1 && env.mongodbUri) {
+          await connectDB();
+        }
+        next();
+      } catch (err) {
+        next(err);
+      }
+    });
+  }
+
   app.get('/api/analytics/overview', async (_req, res, next) => {
     try {
-      const [lostCount, foundCount, matchCount, recoveredCount] = await Promise.all([
-        Item.countDocuments({ type: 'lost' }),
-        Item.countDocuments({ type: 'found' }),
-        Match.countDocuments({ status: { $ne: 'Rejected' } }),
-        Recovery.countDocuments({ status: 'completed' }),
-      ]);
+      const [lostCount, foundCount, matchCount, recoveredCount] =
+        await Promise.all([
+          Item.countDocuments({ type: 'lost' }),
+          Item.countDocuments({ type: 'found' }),
+          Match.countDocuments({ status: { $ne: 'Rejected' } }),
+          Recovery.countDocuments({ status: 'completed' }),
+        ]);
+
       res.json({
         overview: {
           lostCount,
           foundCount,
           matchCount,
           recoveredCount,
-          recoveryRate: lostCount > 0 ? Math.round((recoveredCount / lostCount) * 100) : 0,
+          recoveryRate:
+            lostCount > 0
+              ? Math.round((recoveredCount / lostCount) * 100)
+              : 0,
         },
         aiStatus: getAiConfigStatus(),
       });
@@ -94,3 +117,7 @@ export function createApp() {
 
   return app;
 }
+
+// Export an Express application for Vercel.
+const app = createApp();
+export default app;

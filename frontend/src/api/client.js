@@ -17,7 +17,9 @@ api.interceptors.request.use((config) => {
 
 export function resolveAssetUrl(path) {
   if (!path) return '';
-  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:')) {
+    return path;
+  }
   return `${API_BASE}${path}`;
 }
 
